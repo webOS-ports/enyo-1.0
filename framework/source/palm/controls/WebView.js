@@ -384,7 +384,15 @@ enyo.kind({
 		});
 	},
 	gotSystemRedirects: function(inText, inXhr) {
-		var resp = inXhr && enyo.json.parse(inXhr.responseText);
+		// The system's table of URL handlers: missing, or unreadable to the
+		// app, where the system has none to give (LuneOS). Then there is
+		// nothing to redirect, rather than an exception that stops the view.
+		var resp = null;
+		try {
+			resp = inXhr && inXhr.responseText && enyo.json.parse(inXhr.responseText);
+		} catch (e) {
+			resp = null;
+		}
 		var redirects = [];
 		for (var i=0,r;resp && resp.redirects && (r=resp.redirects[i]);i++) {
 			if (r.appId != enyo.fetchAppId()) {
