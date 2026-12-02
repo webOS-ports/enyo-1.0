@@ -72,6 +72,13 @@ enyo = window.enyo || {};
 		}
 	}
 
+	// WebSQL, which many apps keep their data in and Chromium no longer has,
+	// on SQLite in WebAssembly (LuneOS); before the app, which may open a
+	// database as it loads
+	if (typeof window.openDatabase !== "function") {
+		script("/usr/palm/frameworks/websql/websql.js");
+	}
+
 	// boot the application
 	script(enyo.args.app || "depends.js");
 })();
