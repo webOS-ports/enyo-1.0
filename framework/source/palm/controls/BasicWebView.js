@@ -82,15 +82,19 @@ enyo.kind({
 	lastUrl: "",
 	style: "display: block; -webkit-transform:translate3d(0,0,0)",
 	//style: "border: 2px solid red;",
-	nodeTag: "object",
+	// An iframe, not webOS's BrowserAdapter plugin, which LuneOS does not
+	// have. Everything above still runs; only the bottom layer - what the node
+	// is and how a command reaches it - changes. (After webosarchive's Lunacy,
+	// LunaRuntimes/enyo-1.0/patches/0002-webview-over-iframe.patch.)
+	nodeTag: "iframe",
 	//* @protected
 	create: function() {
 		this.inherited(arguments);
 		this.history = [];
 		this.callQueue = [];
 		this.dispatcher = enyo.dispatcher;
-		this.domAttributes.type = "application/x-palm-browser";
-		this.domAttributes["x-palm-cache-plugin"] = this.cacheAdapter;
+		this.domAttributes.frameborder = "0";
+		this.domAttributes.scrolling = "auto";
 		/*
 		this._mouseInInteractive = false;
 		this._mouseInFlash = false;
@@ -111,6 +115,10 @@ enyo.kind({
 			this.node.addEventListener("touchstart", enyo.bind(this, "touchHandler"));
 			this.node.addEventListener("touchmove", enyo.bind(this, "touchHandler"));
 			this.node.addEventListener("touchend", enyo.bind(this, "touchHandler"));
+			// the plugin's callbacks came from browserserver; an iframe's come from
+			// its own load. A page on another origin won't give up its title, which is the
+			// one thing a plugin could see and this can't.
+			this.node.addEventListener("load", enyo.bind(this, "_frameLoaded"));
 			this.history = [];
 			this.lastUrl = "";
 			if (this.adapterReady()) {
@@ -129,7 +137,8 @@ enyo.kind({
 	// check to make sure the adapter is ready to receive commands. when
 	// the node is hidden we cannot call adapter functions.
 	adapterReady: function() {
-		return this.hasNode() && this.node.openURL;
+		// the iframe is always ready; there is no plugin to wait for.
+		return Boolean(this.hasNode());
 	},
 	// (browser adapter callback) we only get this if the view is initially
 	// hidden
@@ -154,20 +163,21 @@ enyo.kind({
 		}
 	},
 	_connect: function() {
-		try {
-			this.node.setPageIdentifier(this.identifier || this.id);
-			this.node.connectBrowserServer();
-		} catch (e) {
-			// eat the exception, this is expected while browserserver
-			// is starting up
-		}
+		// there is no browser server to connect to, so the view is ready at once. The
+		// normal flow follows from here (serverConnected -> initView -> urlChanged).
+		var self = this;
+		enyo.asyncMethod(this, function() {
+			if (self.hasNode()) { self.serverConnected(); }
+		});
 	},
 	initView: function() {
 		if (this.adapterReady() && this._serverConnected) {
 			this.cacheBoxSize();
-			this.node.interrogateClicks(false);
-			this.node.setShowClickedLink(true);
-			this.node.pageFocused(true);
+			// through the adapter call, not straight at the node - an iframe has no
+			// plugin methods on it.
+			this.callBrowserAdapter("interrogateClicks", [false]);
+			this.callBrowserAdapter("setShowClickedLink", [true]);
+			this.callBrowserAdapter("pageFocused", [true]);
 			this.blockPopupsChanged();
 			this.acceptCookiesChanged();
 			this.enableJavascriptChanged();
@@ -315,9 +325,72 @@ enyo.kind({
 		}
 	},
 	//* @protected
+	// what the BrowserAdapter plugin did, as far as an iframe can. Anything the plugin
+	// alone could do (the filesystem calls, dialogs, printing, find-in-page) is logged once
+	// rather than silently ignored, so an app's use of it shows up.
+	_frameAdapter: {
+		openURL: function(url) {
+			if (!url || url === this.lastUrl) { return; }
+			this.lastUrl = url;
+			this.loadStarted();
+			this.node.setAttribute("src", url);
+		},
+		reloadPage: function() { this._frameWindow(function(w) { w.location.reload(); }); },
+		stopLoad: function() { this._frameWindow(function(w) { w.stop && w.stop(); }); },
+		goBack: function() { this._frameWindow(function(w) { w.history.back(); }); },
+		goForward: function() { this._frameWindow(function(w) { w.history.forward(); }); },
+		setHTML: function(url, body) {
+			this.lastUrl = url || "";
+			this.loadStarted();
+			this.node.setAttribute("src", "data:text/html;charset=utf-8," + encodeURIComponent(body || ""));
+		},
+		clearHistory: function() {},
+		clearCache: function() {},
+		clearCookies: function() {},
+		pageFocused: function() {},
+		interrogateClicks: function() {},
+		setShowClickedLink: function() {},
+		setPageIdentifier: function() {},
+		connectBrowserServer: function() {},
+		disconnectBrowserServer: function() {},
+		setVisibleSize: function() {},
+		setMinFontSize: function() {},
+		setEnableJavaScript: function() {},
+		setBlockPopups: function() {},
+		setAcceptCookies: function() {},
+		setIgnoreMetaTags: function() {},
+		setNetworkInterface: function() {},
+		setDNSServers: function() {},
+		addUrlRedirect: function() {},
+		setHeaderHeight: function() {}
+	},
+	// Same-origin only: a page from elsewhere keeps its window to itself.
+	_frameWindow: function(inFn) {
+		try {
+			var w = this.hasNode() && this.node.contentWindow;
+			if (w) { inFn(w); }
+		} catch (e) {
+			this.log("the page in this WebView is on another origin (" + e.message + ")");
+		}
+	},
+	_frameLoaded: function() {
+		var title = "";
+		try { title = (this.node.contentDocument && this.node.contentDocument.title) || ""; } catch (e) {}
+		// urlTitleChanged is the callback the plugin used; there is no pageTitleChanged on
+		// this kind, and calling one stopped the load event ever reaching the app.
+		this.urlTitleChanged(this.lastUrl, title, false, false);
+		this.documentLoadFinished();
+	},
 	_callBrowserAdapter: function(inFuncName, inArgs) {
-		if (this.node[inFuncName]) {
-			this.node[inFuncName].apply(this.node, inArgs);
+		var frame = this._frameAdapter[inFuncName];
+		if (frame) {
+			frame.apply(this, inArgs || []);
+			return;
+		}
+		this._loggedMissing = this._loggedMissing || {};
+		if (!this._loggedMissing[inFuncName]) {
+			this._loggedMissing[inFuncName] = true;
+			this.log("enyo.WebView." + inFuncName + " needs webOS's browser plugin and does nothing here");
 		}
 	},
 	showFlashLockedMessage: function() {
