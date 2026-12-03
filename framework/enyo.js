@@ -113,6 +113,26 @@ enyo = window.enyo || {};
 		});
 		// the system's notification sounds are not the page's to play
 		define("playSoundNotification", function() {});
+
+		// webOS gave the locale as "en_us", WebAppMgr gives "en-US";
+		// enyo.g11n.Locale splits on "_" only, so its language would be
+		// "en-US" and its region none, and no resources/en_us file would be
+		// found. Give the webOS form: language_region, lower case.
+		var loc = Object.getOwnPropertyDescriptor(ps, "locale");
+		if (loc && loc.configurable && (loc.get || typeof loc.value === "string")) {
+			var webOSLocale = function(inTag) {
+				var m = typeof inTag === "string" &&
+					/^([A-Za-z]{2,3})[-_](?:[A-Za-z]{4}[-_])?([A-Za-z]{2}|[0-9]{3})$/.exec(inTag);
+				return m ? m[1].toLowerCase() + "_" + m[2].toLowerCase() : inTag;
+			};
+			Object.defineProperty(ps, "locale", {
+				configurable: true,
+				enumerable: loc.enumerable,
+				get: function() {
+					return webOSLocale(loc.get ? loc.get.call(ps) : loc.value);
+				}
+			});
+		}
 	}
 
 	// boot the application
