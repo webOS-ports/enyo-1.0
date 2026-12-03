@@ -79,6 +79,42 @@ enyo = window.enyo || {};
 		script("/usr/palm/frameworks/websql/websql.js");
 	}
 
+	// webOS's browser had Media.Event, AudioTag and an audio element's .palm,
+	// which apps use without loading anything (LuneOS: legacy-media-framework)
+	if (typeof window.Media === "undefined") {
+		script("/usr/palm/frameworks/media/media.js");
+	}
+
+	// PalmSystem calls webOS's WebAppMgr had and LuneOS's has not. Enyo's
+	// own enyo.windows.setWindowProperties makes the first unguarded, and
+	// apps call both directly.
+	var ps = window.PalmSystem;
+	var define = function(inName, inValue) {
+		if (ps[inName] !== undefined) {
+			return;
+		}
+		try {
+			ps[inName] = inValue;
+		} catch (e) {
+			Object.defineProperty(ps, inName, {value: inValue, writable: true, configurable: true});
+		}
+	};
+	if (ps) {
+		// WebAppMgr has the singular setWindowProperty(key, value)
+		define("setWindowProperties", function(inProps) {
+			if (!inProps || typeof ps.setWindowProperty !== "function") {
+				return;
+			}
+			for (var k in inProps) {
+				if (Object.prototype.hasOwnProperty.call(inProps, k)) {
+					ps.setWindowProperty(k, String(inProps[k]));
+				}
+			}
+		});
+		// the system's notification sounds are not the page's to play
+		define("playSoundNotification", function() {});
+	}
+
 	// boot the application
 	script(enyo.args.app || "depends.js");
 })();
