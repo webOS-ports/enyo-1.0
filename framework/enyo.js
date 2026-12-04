@@ -72,6 +72,69 @@ enyo = window.enyo || {};
 		}
 	}
 
+	// WebSQL, which many apps keep their data in and Chromium no longer has,
+	// on SQLite in WebAssembly (LuneOS); before the app, which may open a
+	// database as it loads
+	if (typeof window.openDatabase !== "function") {
+		script("/usr/palm/frameworks/websql/websql.js");
+	}
+
+	// webOS's browser had Media.Event, AudioTag and an audio element's .palm,
+	// which apps use without loading anything (LuneOS: legacy-media-framework)
+	if (typeof window.Media === "undefined") {
+		script("/usr/palm/frameworks/media/media.js");
+	}
+
+	// PalmSystem calls webOS's WebAppMgr had and LuneOS's has not. Enyo's
+	// own enyo.windows.setWindowProperties makes the first unguarded, and
+	// apps call both directly.
+	var ps = window.PalmSystem;
+	var define = function(inName, inValue) {
+		if (ps[inName] !== undefined) {
+			return;
+		}
+		try {
+			ps[inName] = inValue;
+		} catch (e) {
+			Object.defineProperty(ps, inName, {value: inValue, writable: true, configurable: true});
+		}
+	};
+	if (ps) {
+		// WebAppMgr has the singular setWindowProperty(key, value)
+		define("setWindowProperties", function(inProps) {
+			if (!inProps || typeof ps.setWindowProperty !== "function") {
+				return;
+			}
+			for (var k in inProps) {
+				if (Object.prototype.hasOwnProperty.call(inProps, k)) {
+					ps.setWindowProperty(k, String(inProps[k]));
+				}
+			}
+		});
+		// the system's notification sounds are not the page's to play
+		define("playSoundNotification", function() {});
+
+		// webOS gave the locale as "en_us", WebAppMgr gives "en-US";
+		// enyo.g11n.Locale splits on "_" only, so its language would be
+		// "en-US" and its region none, and no resources/en_us file would be
+		// found. Give the webOS form: language_region, lower case.
+		var loc = Object.getOwnPropertyDescriptor(ps, "locale");
+		if (loc && loc.configurable && (loc.get || typeof loc.value === "string")) {
+			var webOSLocale = function(inTag) {
+				var m = typeof inTag === "string" &&
+					/^([A-Za-z]{2,3})[-_](?:[A-Za-z]{4}[-_])?([A-Za-z]{2}|[0-9]{3})$/.exec(inTag);
+				return m ? m[1].toLowerCase() + "_" + m[2].toLowerCase() : inTag;
+			};
+			Object.defineProperty(ps, "locale", {
+				configurable: true,
+				enumerable: loc.enumerable,
+				get: function() {
+					return webOSLocale(loc.get ? loc.get.call(ps) : loc.value);
+				}
+			});
+		}
+	}
+
 	// boot the application
 	script(enyo.args.app || "depends.js");
 })();
