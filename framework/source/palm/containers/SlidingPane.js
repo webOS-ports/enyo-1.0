@@ -264,11 +264,18 @@ enyo.kind({
 		this.$.client.flow();
 	},
 	applySingleViewLayout: function() {
-		for (var i=0, s$=this.views, s; s=s$[i]; i++) {
+		var i, s$=this.views, s;
+		for (i=0; s=s$[i]; i++) {
 			this.cacheSliding(s, i);
 			s.setFixedWidth(true);
 			s.peekWidth = 0;
 			s.flex = 0;
+		}
+		// flow again so a view that was flexed (the right one, usually) loses
+		// its box-flex too; otherwise it is the one view that may shrink, and
+		// with the others each a whole pane wide it shrinks to nothing
+		this.$.client.flow();
+		for (i=0; s=s$[i]; i++) {
 			// defeat auto flex at "100%"
 			s.applyStyle("width", "100.0%");
 		}
