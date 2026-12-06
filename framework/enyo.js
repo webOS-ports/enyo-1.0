@@ -135,6 +135,36 @@ enyo = window.enyo || {};
 		}
 	}
 
+	// A few apps start only on the webOS devices they were sold for, by
+	// model name, and show a "buy the other version" page anywhere else.
+	// For those apps alone, give the model of the webOS device whose screen
+	// is most like this one; nothing else in deviceInfo changes, and no
+	// other app is told anything but the real model.
+	//   org.webosarchive.readontouch: ReadOnTouch PRO, "TouchPad", "Pre3",
+	//   "Emulator" or "TouchPad Go" only; its phone layout is the Pre3's.
+	var legacyModelFor = {
+		"org.webosarchive.readontouch": "Pre3"
+	};
+	var appId = ps && typeof ps.identifier === "string" ? ps.identifier.split(" ")[0] : "";
+	var model = Object.prototype.hasOwnProperty.call(legacyModelFor, appId) ? legacyModelFor[appId] : null;
+	var info = model && Object.getOwnPropertyDescriptor(ps, "deviceInfo");
+	if (info && info.configurable && (info.get || typeof info.value === "string")) {
+		Object.defineProperty(ps, "deviceInfo", {
+			configurable: true,
+			enumerable: info.enumerable,
+			get: function() {
+				var text = info.get ? info.get.call(ps) : info.value;
+				try {
+					var d = JSON.parse(text);
+					d.modelName = d.modelNameAscii = model;
+					return JSON.stringify(d);
+				} catch (e) {
+					return text;
+				}
+			}
+		});
+	}
+
 	// boot the application
 	script(enyo.args.app || "depends.js");
 })();
