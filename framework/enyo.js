@@ -85,6 +85,13 @@ enyo = window.enyo || {};
 		script("/usr/palm/frameworks/media/media.js");
 	}
 
+	// A hybrid app's PDK plugin (enyo.Hybrid's <object
+	// type="application/x-palm-remote">), run by pdk-hybridd (pdk-luneos);
+	// it does nothing in a page without one
+	if (!window.__luneosPdkHybrid) {
+		script("/usr/palm/frameworks/pdkhybrid/hybrid.js");
+	}
+
 	// PalmSystem calls webOS's WebAppMgr had and LuneOS's has not. Enyo's
 	// own enyo.windows.setWindowProperties makes the first unguarded, and
 	// apps call both directly.
@@ -133,6 +140,46 @@ enyo = window.enyo || {};
 				}
 			});
 		}
+	}
+
+	// A few apps decide what they are running on from deviceInfo in a way
+	// only a webOS device of the time answered as they expect. For those apps
+	// alone, deviceInfo carries the fields below; everything else in it is
+	// the device's own, and no other app is told anything but the truth.
+	//   org.webosarchive.readontouch: ReadOnTouch PRO starts only on the
+	//   models it was sold for ("TouchPad", "Pre3", "Emulator", "TouchPad
+	//   Go") and shows a "buy the other version" page anywhere else; its
+	//   phone layout is the Pre3's.
+	//   de.zefanjas.biblez.enyo: BibleZ HD takes keyboardAvailable to mean
+	//   a phone (every webOS phone had a keyboard) and only then slides its
+	//   panes into view one at a time; without it the module list stays off
+	//   a phone's screen.
+	var legacyDeviceFor = {
+		"org.webosarchive.readontouch": {modelName: "Pre3", modelNameAscii: "Pre3"},
+		"de.zefanjas.biblez.enyo": {keyboardAvailable: true}
+	};
+	var appId = ps && typeof ps.identifier === "string" ? ps.identifier.split(" ")[0] : "";
+	var fields = Object.prototype.hasOwnProperty.call(legacyDeviceFor, appId) ? legacyDeviceFor[appId] : null;
+	var info = fields && Object.getOwnPropertyDescriptor(ps, "deviceInfo");
+	if (info && info.configurable && (info.get || typeof info.value === "string")) {
+		Object.defineProperty(ps, "deviceInfo", {
+			configurable: true,
+			enumerable: info.enumerable,
+			get: function() {
+				var text = info.get ? info.get.call(ps) : info.value;
+				try {
+					var d = JSON.parse(text);
+					for (var k in fields) {
+						if (Object.prototype.hasOwnProperty.call(fields, k)) {
+							d[k] = fields[k];
+						}
+					}
+					return JSON.stringify(d);
+				} catch (e) {
+					return text;
+				}
+			}
+		});
 	}
 
 	// boot the application
