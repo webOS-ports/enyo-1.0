@@ -135,19 +135,25 @@ enyo = window.enyo || {};
 		}
 	}
 
-	// A few apps start only on the webOS devices they were sold for, by
-	// model name, and show a "buy the other version" page anywhere else.
-	// For those apps alone, give the model of the webOS device whose screen
-	// is most like this one; nothing else in deviceInfo changes, and no
-	// other app is told anything but the real model.
-	//   org.webosarchive.readontouch: ReadOnTouch PRO, "TouchPad", "Pre3",
-	//   "Emulator" or "TouchPad Go" only; its phone layout is the Pre3's.
-	var legacyModelFor = {
-		"org.webosarchive.readontouch": "Pre3"
+	// A few apps decide what they are running on from deviceInfo in a way
+	// only a webOS device of the time answered as they expect. For those apps
+	// alone, deviceInfo carries the fields below; everything else in it is
+	// the device's own, and no other app is told anything but the truth.
+	//   org.webosarchive.readontouch: ReadOnTouch PRO starts only on the
+	//   models it was sold for ("TouchPad", "Pre3", "Emulator", "TouchPad
+	//   Go") and shows a "buy the other version" page anywhere else; its
+	//   phone layout is the Pre3's.
+	//   de.zefanjas.biblez.enyo: BibleZ HD takes keyboardAvailable to mean
+	//   a phone (every webOS phone had a keyboard) and only then slides its
+	//   panes into view one at a time; without it the module list stays off
+	//   a phone's screen.
+	var legacyDeviceFor = {
+		"org.webosarchive.readontouch": {modelName: "Pre3", modelNameAscii: "Pre3"},
+		"de.zefanjas.biblez.enyo": {keyboardAvailable: true}
 	};
 	var appId = ps && typeof ps.identifier === "string" ? ps.identifier.split(" ")[0] : "";
-	var model = Object.prototype.hasOwnProperty.call(legacyModelFor, appId) ? legacyModelFor[appId] : null;
-	var info = model && Object.getOwnPropertyDescriptor(ps, "deviceInfo");
+	var fields = Object.prototype.hasOwnProperty.call(legacyDeviceFor, appId) ? legacyDeviceFor[appId] : null;
+	var info = fields && Object.getOwnPropertyDescriptor(ps, "deviceInfo");
 	if (info && info.configurable && (info.get || typeof info.value === "string")) {
 		Object.defineProperty(ps, "deviceInfo", {
 			configurable: true,
@@ -156,7 +162,11 @@ enyo = window.enyo || {};
 				var text = info.get ? info.get.call(ps) : info.value;
 				try {
 					var d = JSON.parse(text);
-					d.modelName = d.modelNameAscii = model;
+					for (var k in fields) {
+						if (Object.prototype.hasOwnProperty.call(fields, k)) {
+							d[k] = fields[k];
+						}
+					}
 					return JSON.stringify(d);
 				} catch (e) {
 					return text;
