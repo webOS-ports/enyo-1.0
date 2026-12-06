@@ -85,6 +85,13 @@ enyo = window.enyo || {};
 		script("/usr/palm/frameworks/media/media.js");
 	}
 
+	// A hybrid app's PDK plugin (enyo.Hybrid's <object
+	// type="application/x-palm-remote">), run by pdk-hybridd (pdk-luneos);
+	// it does nothing in a page without one
+	if (!window.__luneosPdkHybrid) {
+		script("/usr/palm/frameworks/pdkhybrid/hybrid.js");
+	}
+
 	// PalmSystem calls webOS's WebAppMgr had and LuneOS's has not. Enyo's
 	// own enyo.windows.setWindowProperties makes the first unguarded, and
 	// apps call both directly.
