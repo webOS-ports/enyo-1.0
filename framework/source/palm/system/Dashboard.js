@@ -128,7 +128,12 @@ enyo.kind({
 		}		
 		// Ignore messages clearly not from *our* window.
 		// When the dashboard is swiped away, our window gets its JS bindings snipped, and the message source is undefined, so source=== is not good enough.
-		var couldBeOurWindow = (e.source === this.window) || (e.source === undefined && this.window.closed !== false);
+		// LuneOS: under WAM the closing window's doUserClose comes with a null
+		// source, and window.closed is still false then, so a whole-dashboard
+		// swipe was dropped here and the app kept every message it had shown
+		// (the next one counted on from there). Take any message without a
+		// source: the dashboardId check below is what tells ours apart.
+		var couldBeOurWindow = (e.source === this.window) || (e.source === undefined || e.source === null);
 		if(!couldBeOurWindow) {
 			return;
 		}
