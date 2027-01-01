@@ -327,6 +327,15 @@ enyo.kind({
 		if (showAllOrReturn) {
 			this.stopFilterJob();
 			this.doFilterCleared();
+		} else {
+			// The input event fires for every value change regardless of how the
+			// character arrived (hardware key, virtual keyboard, IME composition,
+			// paste), whereas keydown/keypress are unreliable for soft-keyboard
+			// input (e.g. keyCode 229, or no keypress at all). Drive the filter
+			// from here too so search-as-you-type works with the on-screen
+			// keyboard; the debounced job id is shared with the keydown/keypress
+			// path, so this only resets the timer and never double-searches.
+			this.startFilterJob();
 		}
 	},
 	showAllOrReturn: function(inShowAll) {
