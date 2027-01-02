@@ -280,7 +280,9 @@ enyo.kind({
 			var s = this.scrollee.node.style;
 			var ds = this.scrollee.domStyles;
 			// Scroll via transform: fastest when accelerated, slowest when not
-			var m = -this.scrollLeft + "px, " + -this.scrollTop + "px";
+			// NOTE: whole pixels, as VirtualScroller does: between pixels Chromium draws the content again
+			// for every frame, to keep the text sharp, instead of moving it.
+			var m = -Math.round(this.scrollLeft) + "px, " + -Math.round(this.scrollTop) + "px";
 			// NOTE: translate3d prompts acceleration witout need for -webkit-transform-style: preserve-3d; style
 			ds["-webkit-transform"] = s.webkitTransform = "translate3d(" + m + ",0)";
 		}
